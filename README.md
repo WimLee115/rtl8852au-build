@@ -29,9 +29,9 @@ upstream changes can be re-applied later.
   patches carry the vendor source across the 6.17+ API removals; CI
   compiles it against distro kernels *and* the latest kernel.org stable
   and longterm releases, so regressions on the supported line are caught
-  early. Verified up to **Linux 7.4** — clean builds against kernel.org
-  7.4.0 and Kali's 7.3.7, and a real DKMS autoinstall on 7.2.15. Kernel
-  7.1.0 broke the cfg80211 station/key callbacks
+  early. Verified up to **Linux 7.4** — a clean build against kernel.org
+  7.4.0, and a clean build plus a real DKMS autoinstall on Kali's 7.3.7.
+  Kernel 7.1.0 broke the cfg80211 station/key callbacks
   (`net_device` → `wireless_dev`) and the pppoe bridge-extension structs
   behind `CONFIG_RTW_BR_EXT`; 7.2 then removed `strncpy`, dropped the
   `WIPHY_FLAG_SUPPORTS_5_10_MHZ` wiphy flag, and added an `rx_addr`
@@ -341,7 +341,7 @@ sudo ./tests/run_tests.sh --all          # everything, including destructive
 | Kali Linux Rolling         | 7.0.12+kali-amd64  | x86_64  | Maintainer build    |
 | Kali Linux Rolling         | 7.1.5+kali-amd64   | x86_64  | Maintainer build (DKMS install) |
 | Kali Linux Rolling         | 7.2.15+kali-amd64  | x86_64  | Maintainer build (DKMS install) |
-| Kali Linux Rolling         | 7.3.7+kali.3-amd64 | x86_64  | Maintainer build    |
+| Kali Linux Rolling         | 7.3.7+kali.3-amd64 | x86_64  | Maintainer build (DKMS install) |
 | kernel.org (`defconfig`)   | 7.4.0              | x86_64  | Maintainer build; CI newest-stable |
 | Ubuntu 22.04 LTS           | distro default     | x86_64  | CI build matrix     |
 | Ubuntu 24.04 LTS           | distro default     | x86_64  | CI build matrix     |

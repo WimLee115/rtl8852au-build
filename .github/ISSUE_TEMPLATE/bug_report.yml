@@ -17,7 +17,7 @@ body:
       description: |
         Output of `uname -r`.
         Output van `uname -r`.
-      placeholder: "6.18.9-kali-amd64"
+      placeholder: "7.3.7+kali.3-amd64"
     validations:
       required: true
 

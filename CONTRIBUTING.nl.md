@@ -78,7 +78,26 @@ vermeld in [`CONTRIBUTORS.nl.md`](CONTRIBUTORS.nl.md).
 
 ## Release-proces
 
-De maintainer tagt releases volgens SemVer `vMAJOR.MINOR.PATCH`
-(bijvoorbeeld `v1.16.0`). CI bouwt artefacten; zodra die groen
-zijn wordt een GitHub-release uitgebracht met de CHANGELOG-entry
-gekopieerd uit `CHANGELOG.md`.
+Releases zijn SemVer-tags, `vMAJOR.MINOR.PATCH`: een minor-versie
+voor nieuwe kernel- of hardware-ondersteuning, een patch-versie voor
+alleen fixes. `main` is beschermd, dus een release gaat net als elke
+andere wijziging via een pull request:
+
+1. Verhoog op een branch `release/vX.Y.Z` de `PACKAGE_VERSION` in
+   `dkms.conf`, verplaats de entries onder `## [Unreleased]` in
+   `CHANGELOG.md` naar `## [X.Y.Z] — <datum>`, en voeg
+   `RELEASE_NOTES_vX.Y.Z.md` toe.
+2. Geef de PR de titel `release: vX.Y.Z — <samenvatting>` en
+   squash-merge hem zodra CI groen is.
+3. Tag de squash-commit op `main` en publiceer de GitHub-release vanaf
+   die tag, met de release notes als tekst. Mergen alleen maakt nog
+   geen release — zonder tag ziet niemand die de releasepagina volgt
+   hem:
+
+   ```bash
+   git fetch origin
+   git tag -a vX.Y.Z -m "rtl8852au-build vX.Y.Z" origin/main
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z --verify-tag --title "vX.Y.Z — <samenvatting>" \
+       --notes-file RELEASE_NOTES_vX.Y.Z.md
+   ```

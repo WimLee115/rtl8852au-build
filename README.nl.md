@@ -31,8 +31,8 @@ kunnen worden.
   API-verwijderingen; CI compileert tegen distro-kernels én de nieuwste
   kernel.org stable- en longterm-releases, zodat regressies op de
   ondersteunde lijn vroeg worden opgevangen. Geverifieerd tot **Linux
-  7.4** — schone builds tegen kernel.org 7.4.0 en Kali's 7.3.7, en een
-  echte DKMS-autoinstall op 7.2.15.
+  7.4** — een schone build tegen kernel.org 7.4.0, en een schone build
+  plus een echte DKMS-autoinstall op Kali's 7.3.7.
   Kernel 7.1.0 brak de cfg80211-station/key-callbacks (`net_device` →
   `wireless_dev`) en de pppoe-bridge-extension-structs achter
   `CONFIG_RTW_BR_EXT`; 7.2 verwijderde daarna `strncpy`, schrapte de
@@ -360,7 +360,7 @@ sudo ./tests/run_tests.sh --all          # alles, inclusief destructief
 | Kali Linux Rolling           | 7.0.12+kali-amd64  | x86_64       | Maintainer-build      |
 | Kali Linux Rolling           | 7.1.5+kali-amd64   | x86_64       | Maintainer-build (DKMS-installatie) |
 | Kali Linux Rolling           | 7.2.15+kali-amd64  | x86_64       | Maintainer-build (DKMS-installatie) |
-| Kali Linux Rolling           | 7.3.7+kali.3-amd64 | x86_64       | Maintainer-build      |
+| Kali Linux Rolling           | 7.3.7+kali.3-amd64 | x86_64       | Maintainer-build (DKMS-installatie) |
 | kernel.org (`defconfig`)     | 7.4.0              | x86_64       | Maintainer-build; CI newest-stable |
 | Ubuntu 22.04 LTS             | distributie-default | x86_64      | CI-bouw-matrix        |
 | Ubuntu 24.04 LTS             | distributie-default | x86_64      | CI-bouw-matrix        |
