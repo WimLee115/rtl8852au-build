@@ -195,9 +195,15 @@ u16 rtw_os_recv_select_queue(u8 *msdu, enum rtw_rx_llc_hdl llc_hdl)
 static u8 is_rtw_ndev(struct net_device *ndev)
 {
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 29))
+	/*
+	 * Recognise our netdevs by their transmit hook. This compared
+	 * ndo_do_ioctl against rtw_ioctl until Linux 7.4 removed that
+	 * member; rtw_xmit_entry() is set in exactly the same two ops tables
+	 * (rtw_netdev_ops, rtw_netdev_vir_if_ops) and in no other, so the
+	 * answer is the same on every kernel.
+	 */
 	return ndev->netdev_ops
-		&& ndev->netdev_ops->ndo_do_ioctl
-		&& ndev->netdev_ops->ndo_do_ioctl == rtw_ioctl;
+		&& ndev->netdev_ops->ndo_start_xmit == rtw_xmit_entry;
 #else
 	return ndev->do_ioctl
 		&& ndev->do_ioctl == rtw_ioctl;
@@ -305,6 +311,30 @@ static void rtw_ndev_uninit(struct net_device *dev)
 	rtw_adapter_proc_deinit(dev);
 }
 
+#ifndef RTW_HAS_NDO_DO_IOCTL
+/*
+ * Linux 7.4 removed ndo_do_ioctl (RTW_HAS_NDO_DO_IOCTL is the Makefile's
+ * probe for it) and with it dev_siocdevprivate()'s fallback, which until
+ * then handed SIOCDEVPRIVATE..SIOCDEVPRIVATE+15 to ndo_do_ioctl for
+ * drivers that never set .ndo_siocdevprivate. Register that hook instead
+ * so the private command table (SIOCDEVPRIVATE) and the Android command
+ * set (SIOCDEVPRIVATE+1) keep reaching rtw_ioctl(), CAP_NET_ADMIN check
+ * included - exactly the call the fallback used to make.
+ *
+ * The legacy wext private commands rtw_ioctl() also serves
+ * (RTL_IOCTL_WPA_SUPPLICANT, RTL_IOCTL_HOSTAPD) are another matter: 7.4
+ * also dropped wext's fallback to the driver for a private command
+ * without an iw_handler, so on 7.4 they answer -EOPNOTSUPP whatever the
+ * driver registers. Only Realtek's own wext-era wpa_supplicant/hostapd
+ * drivers used them; nl80211-based userspace never did.
+ */
+static int rtw_siocdevprivate(struct net_device *dev, struct ifreq *ifr,
+	void __user *data, int cmd)
+{
+	return rtw_ioctl(dev, ifr, cmd);
+}
+#endif
+
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 29))
 static const struct net_device_ops rtw_netdev_ops = {
 	.ndo_init = rtw_ndev_init,
@@ -317,7 +347,11 @@ static const struct net_device_ops rtw_netdev_ops = {
 #endif
 	.ndo_set_mac_address = rtw_net_set_mac_address,
 	.ndo_get_stats = rtw_net_get_stats,
+#ifdef RTW_HAS_NDO_DO_IOCTL
 	.ndo_do_ioctl = rtw_ioctl,
+#else
+	.ndo_siocdevprivate = rtw_siocdevprivate,
+#endif
 };
 #endif
 
@@ -1592,7 +1626,11 @@ static const struct net_device_ops rtw_netdev_vir_if_ops = {
 	.ndo_start_xmit = rtw_xmit_entry,
 	.ndo_set_mac_address = rtw_net_set_mac_address,
 	.ndo_get_stats = rtw_net_get_stats,
+#ifdef RTW_HAS_NDO_DO_IOCTL
 	.ndo_do_ioctl = rtw_ioctl,
+#else
+	.ndo_siocdevprivate = rtw_siocdevprivate,
+#endif
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 35))
 	.ndo_select_queue	= rtw_select_queue,
 #endif

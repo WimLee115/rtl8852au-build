@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/WimLee115/rtl8852au-build/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/WimLee115/rtl8852au-build/actions/workflows/ci.yml)
 [![Nieuwste release](https://img.shields.io/github/v/release/WimLee115/rtl8852au-build?sort=semver&label=release&color=0a7ea4)](https://github.com/WimLee115/rtl8852au-build/releases/latest)
-[![Kernel](https://img.shields.io/badge/kernel-6.1%20%E2%80%93%207.2-informational.svg)](#compatibiliteit)
+[![Kernel](https://img.shields.io/badge/kernel-6.1%20%E2%80%93%207.4-informational.svg)](#compatibiliteit)
 [![Licentie: GPL-2.0](https://img.shields.io/badge/licentie-GPL--2.0-blue.svg)](LICENSE)
 [![DKMS](https://img.shields.io/badge/DKMS-ondersteund-brightgreen.svg)](#dkms-installatie)
 [![WiFi 6](https://img.shields.io/badge/WiFi%206-AX1800-0a7ea4.svg)](#ondersteunde-apparaten)
@@ -31,15 +31,19 @@ kunnen worden.
   API-verwijderingen; CI compileert tegen distro-kernels én de nieuwste
   kernel.org stable- en longterm-releases, zodat regressies op de
   ondersteunde lijn vroeg worden opgevangen. Geverifieerd tot **Linux
-  7.2.15** — zowel een schone build als een echte DKMS-autoinstall.
+  7.4** — schone builds tegen kernel.org 7.4.0 en Kali's 7.3.7, en een
+  echte DKMS-autoinstall op 7.2.15.
   Kernel 7.1.0 brak de cfg80211-station/key-callbacks (`net_device` →
   `wireless_dev`) en de pppoe-bridge-extension-structs achter
   `CONFIG_RTW_BR_EXT`; 7.2 verwijderde daarna `strncpy`, schrapte de
   wiphy-vlag `WIPHY_FLAG_SUPPORTS_5_10_MHZ` en gaf `remain_on_channel`
-  een extra `rx_addr`-parameter. **Kernel 7.2 bouwt**; de twee
-  cfg80211-wijzigingen worden gedetecteerd door de headers van de
-  kernel zelf te bevragen in plaats van `LINUX_VERSION_CODE` te lezen,
-  zodat een distro die er één vroeg terugport ook werkt.
+  een extra `rx_addr`-parameter; 7.3 verplaatste de cookies van
+  `remain_on_channel` en `mgmt_tx` naar cfg80211; 7.4 verwijderde
+  `ndo_do_ioctl` en gaf de key-callbacks een `nl80211_key_type`.
+  **Kernels 7.2 – 7.4 bouwen**; elke cfg80211-wijziging vanaf 7.2 wordt
+  gedetecteerd door de headers van de kernel zelf te bevragen in plaats
+  van `LINUX_VERSION_CODE` te lezen, zodat een distro die er één vroeg
+  terugport ook werkt.
 - **Monitor-mode die overeind blijft.** Vier aparte fixes voor de
   RX-path-crashes die de vendor-driver teisterden — UBSAN
   out-of-bounds, een NULL-deref, een SKB use-after-free en een
@@ -108,6 +112,26 @@ Ten opzichte van de Realtek vendor-bron `v1.15.0.1-2`:
   verwijderd, nagebootst met compiler-builtins
   (`include/osdep_service_linux.h`, `phl/pltfm_ops_linux.h`).
   Geverifieerd tegen Linux 7.2.15.
+- **Kernel 7.3-compatibiliteit** — cfg80211 kent de cookies voor
+  `remain_on_channel` en `mgmt_tx` nu zelf toe en geeft ze by value
+  door. Elk member krijgt een eigen `__builtin_types_compatible_p()`-
+  probe en een by-value-shim, en de driver gebruikt de cookie van
+  cfg80211 in plaats van er zelf een te maken — anders zouden
+  ready-on-channel, expiry en TX-status gemeld worden onder cookies die
+  userspace nooit heeft gezien. 7.3 levert ook de in-kernel
+  `rtw89_8852au` voor dezelfde USB-ID's, dus `dkms-install.sh`
+  blacklist die nu. Geverifieerd tegen Linux 7.3.7.
+- **Kernel 7.4-compatibiliteit** — `ndo_do_ioctl` verdween uit
+  `struct net_device_ops`, samen met de fallbacks die `SIOCDEVPRIVATE`
+  en onafgehandelde wext-private-commando's er nog naartoe stuurden. De
+  `Makefile` probet `netdevice.h` op het member; waar het weg is
+  registreert de driver `.ndo_siocdevprivate`, zodat de private
+  commandotabel en de Android-commandoset blijven werken. (De legacy
+  wext-commando's `RTL_IOCTL_WPA_SUPPLICANT` / `RTL_IOCTL_HOSTAPD`
+  hebben op 7.4 geen pad meer; nl80211-userspace gebruikte ze nooit.)
+  `add_key`, `get_key` en `del_key` ruilden `bool pairwise` in voor
+  `enum nl80211_key_type`; geprobede shims vertalen dat terug en weigeren
+  het nieuwe CIGTK-type. Geverifieerd tegen kernel.org 7.4.0.
 - **UBSAN array-out-of-bounds**-fix op elke WPA/WPA2-key-operatie
   (`include/ieee80211.h`).
 - **Monitor-mode NULL-deref, SKB use-after-free, race + double-free**
@@ -167,7 +191,10 @@ sudo ./dkms-install.sh
 `dkms-install.sh` leest `PACKAGE_NAME` en `PACKAGE_VERSION` uit
 `dkms.conf`, kopieert de broncode naar `/usr/src` (eigendom van root,
 alleen door root te wijzigen), registreert en bouwt de module via DKMS,
-en doet ten slotte een `modprobe`.
+blacklist de in-kernel `rtw89_8852au` (die vanaf Linux 7.3 dezelfde
+adapters claimt) in `/etc/modprobe.d/blacklist-rtw89_8852au.conf`, en
+doet ten slotte een `modprobe`. `dkms-remove.sh` verwijdert dat bestand
+weer.
 
 > **Eerder geïnstalleerd met 1.18.0 of ouder?** Draai
 > `sudo ./dkms-install.sh` opnieuw vanuit een checkout van 1.18.1 of
@@ -333,10 +360,12 @@ sudo ./tests/run_tests.sh --all          # alles, inclusief destructief
 | Kali Linux Rolling           | 7.0.12+kali-amd64  | x86_64       | Maintainer-build      |
 | Kali Linux Rolling           | 7.1.5+kali-amd64   | x86_64       | Maintainer-build (DKMS-installatie) |
 | Kali Linux Rolling           | 7.2.15+kali-amd64  | x86_64       | Maintainer-build (DKMS-installatie) |
+| Kali Linux Rolling           | 7.3.7+kali.3-amd64 | x86_64       | Maintainer-build      |
+| kernel.org (`defconfig`)     | 7.4.0              | x86_64       | Maintainer-build; CI newest-stable |
 | Ubuntu 22.04 LTS             | distributie-default | x86_64      | CI-bouw-matrix        |
 | Ubuntu 24.04 LTS             | distributie-default | x86_64      | CI-bouw-matrix        |
 
-Andere kernels in het bereik 6.1 LTS → 7.2 worden verwacht te
+Andere kernels in het bereik 6.1 LTS → 7.4 worden verwacht te
 compileren omdat elke patch óf gebonden is aan een
 `LINUX_VERSION_CODE`-conditie, óf uit de headers van de kernel zelf
 wordt geprobed, maar zijn niet door de maintainer geverifieerd.

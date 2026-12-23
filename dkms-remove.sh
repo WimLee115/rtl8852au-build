@@ -2,8 +2,9 @@
 #
 # DKMS removal script for the rtl8852au driver.
 #
-# Unloads the module, removes the DKMS registration, and deletes the
-# /usr/src tree. Safe to re-run.
+# Unloads the module, removes the DKMS registration, deletes the /usr/src
+# tree, and lifts the rtw89_8852au blacklist dkms-install.sh wrote. Safe to
+# re-run.
 #
 # SPDX-License-Identifier: GPL-2.0
 
@@ -70,6 +71,16 @@ for src in "/usr/src/${PKG_NAME}"-*; do
         rm -rf "$src"
     fi
 done
+
+# Hand the adapter back to the in-kernel rtw89_8852au (Linux 7.3+): delete the
+# blacklist dkms-install.sh wrote - but only while it still carries the
+# install script's header, so a file of the same name that someone wrote by
+# hand stays put.
+RTW89_BLACKLIST="/etc/modprobe.d/blacklist-rtw89_8852au.conf"
+if [[ -f "$RTW89_BLACKLIST" ]] && grep -q "rtl8852au-build's dkms-install.sh" "$RTW89_BLACKLIST"; then
+    echo "==> Removing ${RTW89_BLACKLIST}"
+    rm -f "$RTW89_BLACKLIST"
+fi
 
 depmod -a
 

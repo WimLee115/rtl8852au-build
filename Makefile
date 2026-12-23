@@ -57,6 +57,24 @@ ccflags-y += -DRTW_HAS_WIPHY_FLAG_SUPPORTS_5_10_MHZ
 endif
 endif
 
+# Linux 7.4 removed ndo_do_ioctl from struct net_device_ops. A struct
+# member is as invisible to the preprocessor as an enumerator, so probe
+# for it the same way, matching only the member's declaration: the
+# kerneldoc above struct net_device_ops spells the same prototype, but
+# behind a leading " * ", which the anchored "int" cannot match.
+#
+# Silence again means "assume gone". The driver then registers
+# .ndo_siocdevprivate in its place, which every kernel since 5.15 has,
+# so a missed probe still builds on everything this tree supports and
+# SIOCDEVPRIVATE still works (see rtw_siocdevprivate() in os_intfs.c).
+RTW_NETDEVICE_H := $(wildcard $(srctree)/include/linux/netdevice.h)
+ifneq ($(RTW_NETDEVICE_H),)
+ifeq ($(shell grep -qE '^[[:space:]]*int[[:space:]]+[(][*]ndo_do_ioctl[)]' \
+	$(RTW_NETDEVICE_H) && echo yes),yes)
+ccflags-y += -DRTW_HAS_NDO_DO_IOCTL
+endif
+endif
+
 ccflags-y += -I$(RTL_SRC)/include
 ccflags-y += -I$(src)/include
 
