@@ -7,10 +7,13 @@ changes in this file.
 
 ## [Unreleased]
 
+## [1.19.0] — 2026-12-23
+
 Kernel 7.3 and 7.4 support. On Kali's `7.3.7+kali.3` the DKMS rebuild
 failed, which left `apt upgrade` with an unconfigured `linux-image` and
 `linux-headers`; kernel.org `7.4.0` — CI's newest-stable probe — broke in
-two more places. Re-run `sudo ./dkms-install.sh` after upgrading.
+two more places. Re-run `sudo ./dkms-install.sh` after upgrading, then
+`sudo dpkg --configure -a` if a kernel upgrade had already failed on it.
 
 ### Fixed
 - **Kernel 7.3: `remain_on_channel` and `mgmt_tx` take cfg80211's cookie
@@ -61,14 +64,18 @@ two more places. Re-run `sudo ./dkms-install.sh` after upgrading.
 
 Verified with clean builds against kernel.org `7.4.0` (`defconfig` plus
 `modules_prepare`, as CI does it) and Kali's `7.3.7+kali.3`,
-`7.2.15+kali` and `7.1.5+kali` headers.
+`7.2.15+kali` and `7.1.5+kali` headers, and with a real DKMS autoinstall
+on `7.3.7+kali.3`: re-running `dkms-install.sh` and then
+`dpkg --configure -a` completed the very kernel upgrade that had failed.
 
 ### Changed
 - **`dkms-install.sh` blacklists the in-kernel `rtw89_8852au`.** From
   Linux 7.3 the kernel ships `rtw89_8852au` for the same USB IDs as this
   driver, the TX20U Plus's `2357:013f` among them. udev loads every
   module whose alias matches a new device, so both came up on plug-in
-  and whichever bound first kept the adapter. The script now writes
+  and whichever bound first kept the adapter — on `7.3.7+kali.3`,
+  `modprobe -R` resolves the TX20U Plus's alias to `rtw89_8852au` first
+  and `8852au` second. The script now writes
   `/etc/modprobe.d/blacklist-rtw89_8852au.conf`, and unloads
   `rtw89_8852au` if it already holds an adapter so the final `modprobe`
   can bind this driver; `dkms-remove.sh` deletes the file again, but only

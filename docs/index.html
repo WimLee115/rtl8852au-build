@@ -396,7 +396,7 @@
         <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg></div>
         <h3>Kernel 6.1 → 7.4 compatibility</h3>
         <p>Twelve compile-time fixes for the API removals and signature changes that broke the vendor tree — WEXT removal, <code>proc_ops</code>, <code>timer_setup</code>, the DMA API, <code>class_create</code>, and the cfg80211 channel-switch / MLO <code>radio_idx</code> refactor — plus a port of nine more cfg80211 callbacks to <code>wireless_dev</code> and the pppoe struct changes that 7.1.0 brought, and 7.2's <code>strncpy</code> removal, dropped <code>WIPHY_FLAG_SUPPORTS_5_10_MHZ</code> and new <code>remain_on_channel</code> <code>rx_addr</code> parameter, 7.3's cfg80211-assigned <code>remain_on_channel</code> / <code>mgmt_tx</code> cookies, and 7.4's removal of <code>ndo_do_ioctl</code> and new <code>nl80211_key_type</code> key callbacks. Most gates key off <code>LINUX_VERSION_CODE</code>; the cfg80211 ones are probed from the kernel's own headers, because distros backport those without moving the version macro.</p>
-        <span class="tag">Verified up to <b>Linux 7.4</b> (build; DKMS install on 7.2.15) · CI builds mainline stable + LTS</span>
+        <span class="tag">Verified up to <b>Linux 7.4</b> (build + DKMS install on 7.3.7) · CI builds mainline stable + LTS</span>
       </article>
 
       <article class="tile">
@@ -531,7 +531,7 @@
       </details>
       <details>
         <summary>What kernel versions are supported? <span class="mk" aria-hidden="true">+</span></summary>
-        <div class="ans">Kernels <b>6.1 (LTS) through 7.4</b> build cleanly, and CI compiles against distro kernels plus the newest mainline stable and longterm releases. Verified up to Linux 7.4 with clean builds against kernel.org 7.4.0 and Kali 7.3.7, and a DKMS install on 7.2.15. Most patches are gated on <code>LINUX_VERSION_CODE</code>; the cfg80211 ones are detected by probing the kernel's own headers instead, since distros backport those changes into kernels whose version macro never moves.</div>
+        <div class="ans">Kernels <b>6.1 (LTS) through 7.4</b> build cleanly, and CI compiles against distro kernels plus the newest mainline stable and longterm releases. Verified up to Linux 7.4: a clean build against kernel.org 7.4.0, and a build plus DKMS install on Kali 7.3.7. Most patches are gated on <code>LINUX_VERSION_CODE</code>; the cfg80211 ones are detected by probing the kernel's own headers instead, since distros backport those changes into kernels whose version macro never moves.</div>
       </details>
       <details>
         <summary>Secure Boot rejects the module — now what? <span class="mk" aria-hidden="true">+</span></summary>
