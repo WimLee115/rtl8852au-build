@@ -2334,6 +2334,75 @@ static int cfg80211_rtw_del_key(struct wiphy *wiphy,
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+/*
+ * Linux 7.4 replaced the "bool pairwise" of .add_key, .get_key and
+ * .del_key with "enum nl80211_key_type type", to make room for a third
+ * kind of key, NL80211_KEYTYPE_CIGTK. Before 7.4, nl80211 refused every
+ * type but group and pairwise itself and handed the driver
+ * "type == NL80211_KEYTYPE_PAIRWISE"; the shims below recreate exactly
+ * that, so the implementations above see what they always saw. A type
+ * they cannot express - CIGTK, which 7.4's nl80211 now lets through - is
+ * refused with -EOPNOTSUPP rather than installed as a group key.
+ *
+ * Probed from struct cfg80211_ops like the 7.2 and 7.3 changes, one
+ * member at a time. Only the 7.1+ (wireless_dev, link_id) layout is
+ * spelled out: every kernel with the 7.4 prototype has it, and on older
+ * ones the probes are simply false.
+ */
+#define RTW_CFG80211_ADD_KEY_HAS_TYPE \
+	__builtin_types_compatible_p( \
+		__typeof__(((struct cfg80211_ops *)0)->add_key), \
+		int (*)(struct wiphy *, struct wireless_dev *, int, u8, \
+			enum nl80211_key_type, const u8 *, struct key_params *))
+#define RTW_CFG80211_GET_KEY_HAS_TYPE \
+	__builtin_types_compatible_p( \
+		__typeof__(((struct cfg80211_ops *)0)->get_key), \
+		int (*)(struct wiphy *, struct wireless_dev *, int, u8, \
+			enum nl80211_key_type, const u8 *, void *, \
+			void (*)(void *, struct key_params *)))
+#define RTW_CFG80211_DEL_KEY_HAS_TYPE \
+	__builtin_types_compatible_p( \
+		__typeof__(((struct cfg80211_ops *)0)->del_key), \
+		int (*)(struct wiphy *, struct wireless_dev *, int, u8, \
+			enum nl80211_key_type, const u8 *))
+
+#define RTW_KEY_TYPE_IS_LEGACY(type) \
+	((type) == NL80211_KEYTYPE_GROUP || (type) == NL80211_KEYTYPE_PAIRWISE)
+
+static int cfg80211_rtw_add_key_keytype(struct wiphy *wiphy,
+	struct wireless_dev *wdev, int link_id, u8 key_index,
+	enum nl80211_key_type type, const u8 *mac_addr,
+	struct key_params *params)
+{
+	if (!RTW_KEY_TYPE_IS_LEGACY(type))
+		return -EOPNOTSUPP;
+	return cfg80211_rtw_add_key(wiphy, wdev, link_id, key_index,
+		type == NL80211_KEYTYPE_PAIRWISE, mac_addr, params);
+}
+
+static int cfg80211_rtw_get_key_keytype(struct wiphy *wiphy,
+	struct wireless_dev *wdev, int link_id, u8 keyid,
+	enum nl80211_key_type type, const u8 *mac_addr, void *cookie,
+	void (*callback)(void *cookie, struct key_params *))
+{
+	if (!RTW_KEY_TYPE_IS_LEGACY(type))
+		return -EOPNOTSUPP;
+	return cfg80211_rtw_get_key(wiphy, wdev, link_id, keyid,
+		type == NL80211_KEYTYPE_PAIRWISE, mac_addr, cookie, callback);
+}
+
+static int cfg80211_rtw_del_key_keytype(struct wiphy *wiphy,
+	struct wireless_dev *wdev, int link_id, u8 key_index,
+	enum nl80211_key_type type, const u8 *mac_addr)
+{
+	if (!RTW_KEY_TYPE_IS_LEGACY(type))
+		return -EOPNOTSUPP;
+	return cfg80211_rtw_del_key(wiphy, wdev, link_id, key_index,
+		type == NL80211_KEYTYPE_PAIRWISE, mac_addr);
+}
+#endif /* 7.1 <= LINUX_VERSION_CODE */
+
 static int cfg80211_rtw_set_default_key(struct wiphy *wiphy,
 	struct net_device *ndev,
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
@@ -10529,9 +10598,18 @@ void rtw_cfg80211_external_auth_status(struct wiphy *wiphy, struct net_device *d
 
 struct cfg80211_ops rtw_cfg80211_ops = {
 	.change_virtual_intf = cfg80211_rtw_change_iface,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+	.add_key = __builtin_choose_expr(RTW_CFG80211_ADD_KEY_HAS_TYPE,
+		cfg80211_rtw_add_key_keytype, cfg80211_rtw_add_key),
+	.get_key = __builtin_choose_expr(RTW_CFG80211_GET_KEY_HAS_TYPE,
+		cfg80211_rtw_get_key_keytype, cfg80211_rtw_get_key),
+	.del_key = __builtin_choose_expr(RTW_CFG80211_DEL_KEY_HAS_TYPE,
+		cfg80211_rtw_del_key_keytype, cfg80211_rtw_del_key),
+#else
 	.add_key = cfg80211_rtw_add_key,
 	.get_key = cfg80211_rtw_get_key,
 	.del_key = cfg80211_rtw_del_key,
+#endif
 	.set_default_key = cfg80211_rtw_set_default_key,
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 30))
 	.set_default_mgmt_key = cfg80211_rtw_set_default_mgmt_key,
