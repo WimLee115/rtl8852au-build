@@ -81,6 +81,11 @@ on `7.3.7+kali.3`: re-running `dkms-install.sh` and then
   can bind this driver; `dkms-remove.sh` deletes the file again, but only
   while it still carries the install script's header. CI checks both
   directions.
+- **Dashboard dependencies brought current:** `click` 8.3.3 → 8.5.1 and
+  `markupsafe` 3.0.3 → 3.0.4, both pulled in by Flask. Neither had an
+  advisory; Dependabot's monthly pip run simply had not reached them yet.
+  `requirements.txt` stays hash-locked, with every published file of each
+  version.
 
 ## [1.18.1] — 2026-11-12
 
