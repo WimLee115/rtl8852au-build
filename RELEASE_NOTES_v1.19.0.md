@@ -86,6 +86,14 @@ and unloads `rtw89_8852au` if it already holds an adapter.
 `dkms-remove.sh` deletes the file again. To try the in-kernel driver
 instead, delete that file (or run `dkms-remove.sh`) and replug.
 
+### Also in this release
+
+- **Dashboard dependencies brought current:** `click` 8.5.1 and `markupsafe`
+  3.0.4, both pulled in by Flask. Neither had an advisory. Still
+  hash-locked; restart the dashboard after `git pull` if you run it.
+- **CONTRIBUTING describes the release process as it is run**, tagging
+  included. Tagging was the step that `v1.18.1` missed.
+
 ## Known limitation on 7.4
 
 7.4 also removed wext's fallback to the driver for private commands without
