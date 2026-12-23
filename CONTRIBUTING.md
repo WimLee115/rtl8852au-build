@@ -74,6 +74,25 @@ substantial contributions are also listed in
 
 ## Release process
 
-The maintainer tags releases as SemVer `vMAJOR.MINOR.PATCH` (for
-example `v1.16.0`). The CI builds artefacts; once green, a GitHub
-release is cut with the changelog entry copy-pasted from `CHANGELOG.md`.
+Releases are SemVer tags, `vMAJOR.MINOR.PATCH`: a minor version for new
+kernel or hardware support, a patch version for fixes only. `main` is
+protected, so a release goes through a pull request like any other
+change:
+
+1. On a `release/vX.Y.Z` branch, bump `PACKAGE_VERSION` in `dkms.conf`,
+   move the `## [Unreleased]` entries of `CHANGELOG.md` under
+   `## [X.Y.Z] — <date>`, and add `RELEASE_NOTES_vX.Y.Z.md`.
+2. Title the PR `release: vX.Y.Z — <summary>` and squash-merge it once CI
+   is green.
+3. Tag the squash commit on `main` and publish the GitHub release from
+   that tag, with the release notes as its body. Merging alone does not
+   make a release — without the tag nobody following the releases page
+   sees it:
+
+   ```bash
+   git fetch origin
+   git tag -a vX.Y.Z -m "rtl8852au-build vX.Y.Z" origin/main
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z --verify-tag --title "vX.Y.Z — <summary>" \
+       --notes-file RELEASE_NOTES_vX.Y.Z.md
+   ```
