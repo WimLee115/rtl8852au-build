@@ -7102,6 +7102,34 @@ inline s32 rtw_cfg80211_get_last_ro_ch_passing_ms(_adapter *adapter)
 	return rtw_get_passing_time_ms(adapter->cfg80211_rochinfo.last_ro_ch_time);
 }
 
+/*
+ * Linux 7.3 moved remain-on-channel cookie allocation into cfg80211:
+ * .remain_on_channel now takes "u64 cookie" by value instead of handing
+ * one back through "u64 *cookie", and nl80211 has already returned that
+ * value to userspace by the time the driver runs. A driver that still
+ * mints its own reports ready-on-channel and expiry under a cookie
+ * nobody holds - wpa_supplicant drops both as "not for us" and never
+ * sees its listen period start or end.
+ *
+ * Probed from the kernel's own struct cfg80211_ops rather than read off
+ * LINUX_VERSION_CODE, for the reasons given above
+ * RTW_CFG80211_ROC_HAS_RX_ADDR below. It is defined up here because the
+ * implementation is where the cookie is minted: on a kernel with this
+ * prototype the implementation is only reached through
+ * cfg80211_rtw_remain_on_channel_cookieval(), which passes cfg80211's
+ * cookie in, so it must use that one and not overwrite it.
+ */
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
+#define RTW_CFG80211_ROC_COOKIE_BY_VAL \
+	__builtin_types_compatible_p( \
+		__typeof__(((struct cfg80211_ops *)0)->remain_on_channel), \
+		int (*)(struct wiphy *, struct wireless_dev *, \
+			struct ieee80211_channel *, unsigned int, u64, \
+			const u8 *))
+#else
+#define RTW_CFG80211_ROC_COOKIE_BY_VAL 0
+#endif
+
 #if 1 /*CONFIG_PHL_ARCH*/
 static s32 cfg80211_rtw_remain_on_channel_impl(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0))
@@ -7148,7 +7176,9 @@ static s32 cfg80211_rtw_remain_on_channel_impl(struct wiphy *wiphy,
 	pregistrypriv = &padapter->registrypriv;
 	pcfg80211_rochinfo = &padapter->cfg80211_rochinfo;
 
-	*cookie = ATOMIC_INC_RETURN(&pcfg80211_rochinfo->ro_ch_cookie_gen);
+	/* 7.3+: cfg80211 assigned *cookie; see RTW_CFG80211_ROC_COOKIE_BY_VAL */
+	if (!RTW_CFG80211_ROC_COOKIE_BY_VAL)
+		*cookie = ATOMIC_INC_RETURN(&pcfg80211_rochinfo->ro_ch_cookie_gen);
 
 	RTW_INFO(FUNC_ADPT_FMT"%s ch:%u duration:%d, cookie:0x%llx\n"
 		, FUNC_ADPT_ARG(padapter), wdev == wiphy_to_pd_wdev(wiphy) ? " PD" : ""
@@ -7238,7 +7268,9 @@ static s32 cfg80211_rtw_remain_on_channel_impl(struct wiphy *wiphy,
 	is_p2p_find = (duration < (pwdinfo->ext_listen_interval)) ? _TRUE : _FALSE;
 #endif
 
-	*cookie = ATOMIC_INC_RETURN(&pcfg80211_wdinfo->ro_ch_cookie_gen);
+	/* 7.3+: cfg80211 assigned *cookie; see RTW_CFG80211_ROC_COOKIE_BY_VAL */
+	if (!RTW_CFG80211_ROC_COOKIE_BY_VAL)
+		*cookie = ATOMIC_INC_RETURN(&pcfg80211_wdinfo->ro_ch_cookie_gen);
 
 	RTW_INFO(FUNC_ADPT_FMT"%s ch:%u duration:%d, cookie:0x%llx\n"
 		, FUNC_ADPT_ARG(padapter), wdev == wiphy_to_pd_wdev(wiphy) ? " PD" : ""
@@ -7386,6 +7418,22 @@ static s32 cfg80211_rtw_remain_on_channel_rxaddr(struct wiphy *wiphy,
 {
 	return cfg80211_rtw_remain_on_channel_impl(wiphy, wdev, channel,
 		duration, cookie);
+}
+
+/*
+ * Linux 7.3: the cookie arrives by value, already assigned by cfg80211
+ * (see RTW_CFG80211_ROC_COOKIE_BY_VAL). The implementation is handed a
+ * pointer to it and, with this prototype in force, uses it as given.
+ * The pointer does not outlive the call: the implementation passes the
+ * value on to rtw_phl_remain_on_ch_cmd(). rx_addr is dropped exactly as
+ * in the 7.2 shim above.
+ */
+static s32 cfg80211_rtw_remain_on_channel_cookieval(struct wiphy *wiphy,
+	struct wireless_dev *wdev, struct ieee80211_channel *channel,
+	unsigned int duration, u64 cookie, const u8 *rx_addr)
+{
+	return cfg80211_rtw_remain_on_channel_impl(wiphy, wdev, channel,
+		duration, &cookie);
 }
 #endif /* 3.8 <= LINUX_VERSION_CODE */
 
@@ -7627,6 +7675,30 @@ u8 rtw_mgnt_tx_handler(_adapter *adapter, u8 *buf)
 	return rst;
 }
 
+/*
+ * Linux 7.3 made the same change to .mgmt_tx as to .remain_on_channel:
+ * cfg80211 assigns the cookie and passes it in by value. Userspace pairs
+ * each TX status with the frame it sent by that cookie, and
+ * wpa_supplicant drops the status of an action frame - P2P negotiation,
+ * GAS/ANQP, DPP - whose cookie it does not recognise, so a driver-minted
+ * one stalls those exchanges.
+ *
+ * Probed separately from RTW_CFG80211_ROC_COOKIE_BY_VAL: they are two
+ * declarations, and a distro can backport one without the other. The
+ * guard matches the one that gives cfg80211_rtw_mgmt_tx() its
+ * cfg80211_mgmt_tx_params prototype; older layouts cannot take the
+ * cookie by value.
+ */
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)) && !defined(COMPAT_KERNEL_RELEASE)
+#define RTW_CFG80211_MGMT_TX_COOKIE_BY_VAL \
+	__builtin_types_compatible_p( \
+		__typeof__(((struct cfg80211_ops *)0)->mgmt_tx), \
+		int (*)(struct wiphy *, struct wireless_dev *, \
+			struct cfg80211_mgmt_tx_params *, u64))
+#else
+#define RTW_CFG80211_MGMT_TX_COOKIE_BY_VAL 0
+#endif
+
 static int cfg80211_rtw_mgmt_tx(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0))
 	struct wireless_dev *wdev,
@@ -7733,8 +7805,9 @@ static int cfg80211_rtw_mgmt_tx(struct wiphy *wiphy,
 	dvobj = adapter_to_dvobj(padapter);
 	pwdev_priv = adapter_wdev_data(padapter);
 
-	/* cookie generation */
-	*cookie = pwdev_priv->mgmt_tx_cookie++;
+	/* cookie generation, unless cfg80211 assigned it (7.3+) */
+	if (!RTW_CFG80211_MGMT_TX_COOKIE_BY_VAL)
+		*cookie = pwdev_priv->mgmt_tx_cookie++;
 
 #ifdef CONFIG_DEBUG_CFG80211
 	RTW_INFO(FUNC_ADPT_FMT"%s len=%zu, ch=%d"
@@ -7905,6 +7978,21 @@ cancel_ps_deny:
 exit:
 	return ret;
 }
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)) && !defined(COMPAT_KERNEL_RELEASE)
+/*
+ * Linux 7.3: the cookie arrives by value, already assigned by cfg80211
+ * (see RTW_CFG80211_MGMT_TX_COOKIE_BY_VAL); cfg80211_rtw_mgmt_tx() reports
+ * the TX status under it before returning, so the pointer does not
+ * outlive the call.
+ */
+static int cfg80211_rtw_mgmt_tx_cookieval(struct wiphy *wiphy,
+	struct wireless_dev *wdev, struct cfg80211_mgmt_tx_params *params,
+	u64 cookie)
+{
+	return cfg80211_rtw_mgmt_tx(wiphy, wdev, params, &cookie);
+}
+#endif
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0))
 static void cfg80211_rtw_mgmt_frame_register(struct wiphy *wiphy,
@@ -10527,9 +10615,11 @@ struct cfg80211_ops rtw_cfg80211_ops = {
 #endif
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
-	.remain_on_channel = __builtin_choose_expr(RTW_CFG80211_ROC_HAS_RX_ADDR,
-		cfg80211_rtw_remain_on_channel_rxaddr,
-		cfg80211_rtw_remain_on_channel_norxaddr),
+	.remain_on_channel = __builtin_choose_expr(RTW_CFG80211_ROC_COOKIE_BY_VAL,
+		cfg80211_rtw_remain_on_channel_cookieval,
+		__builtin_choose_expr(RTW_CFG80211_ROC_HAS_RX_ADDR,
+			cfg80211_rtw_remain_on_channel_rxaddr,
+			cfg80211_rtw_remain_on_channel_norxaddr)),
 #else
 	.remain_on_channel = cfg80211_rtw_remain_on_channel_impl,
 #endif
@@ -10546,7 +10636,13 @@ struct cfg80211_ops rtw_cfg80211_ops = {
 #endif
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 37)) || defined(COMPAT_KERNEL_RELEASE)
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)) && !defined(COMPAT_KERNEL_RELEASE)
+	.mgmt_tx = __builtin_choose_expr(RTW_CFG80211_MGMT_TX_COOKIE_BY_VAL,
+		cfg80211_rtw_mgmt_tx_cookieval,
+		cfg80211_rtw_mgmt_tx),
+#else
 	.mgmt_tx = cfg80211_rtw_mgmt_tx,
+#endif
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0))
 	.mgmt_frame_register = cfg80211_rtw_mgmt_frame_register,
