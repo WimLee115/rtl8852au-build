@@ -7,6 +7,74 @@ changes in this file.
 
 ## [Unreleased]
 
+Kernel 7.3 and 7.4 support. On Kali's `7.3.7+kali.3` the DKMS rebuild
+failed, which left `apt upgrade` with an unconfigured `linux-image` and
+`linux-headers`; kernel.org `7.4.0` — CI's newest-stable probe — broke in
+two more places. Re-run `sudo ./dkms-install.sh` after upgrading.
+
+### Fixed
+- **Kernel 7.3: `remain_on_channel` and `mgmt_tx` take cfg80211's cookie
+  by value.** 7.3 moved cookie allocation for both callbacks into
+  cfg80211: `u64 *cookie`, through which the driver handed back a cookie
+  it minted, became `u64 cookie`, which nl80211 has already returned to
+  userspace by the time the driver runs. The build failed with two
+  `-Wincompatible-pointer-types` errors in `ioctl_cfg80211.c`; DKMS turned
+  that into a failed autoinstall and dpkg into a half-configured kernel.
+  Matching the prototype alone would not have been enough: a driver that
+  keeps minting its own cookies reports ready-on-channel, expiry and TX
+  status under values userspace never saw, and wpa_supplicant drops them
+  as "not for us" — P2P listen, GAS/ANQP and DPP exchanges stall. Each
+  member now gets the same `__builtin_types_compatible_p()` probe as 7.2's
+  `rx_addr` (`RTW_CFG80211_ROC_COOKIE_BY_VAL`,
+  `RTW_CFG80211_MGMT_TX_COOKIE_BY_VAL`), probed separately because a
+  distro can backport one without the other; a by-value shim passes
+  cfg80211's cookie in, and the implementations only mint one when the
+  probe is false. Nothing changes on older kernels — checked in the built
+  modules: on 7.3.7 the ops table points at the new `*_cookieval` shims,
+  on 7.2.15 still at `remain_on_channel_rxaddr` and the original
+  `mgmt_tx`.
+- **Kernel 7.4: `ndo_do_ioctl` is gone.** 7.4 removed the member from
+  `struct net_device_ops`, together with both fallbacks that still
+  reached it: `dev_siocdevprivate()`'s, for drivers without
+  `.ndo_siocdevprivate`, and wext's "old driver API" one, for private
+  commands without an `iw_handler`. The `Makefile` now probes
+  `netdevice.h` for the member's declaration (`RTW_HAS_NDO_DO_IOCTL`;
+  the kerneldoc line spelling the same prototype cannot match). Where it
+  is gone, both netdev ops tables register `.ndo_siocdevprivate` instead,
+  so the private command table (`SIOCDEVPRIVATE`) and the Android
+  command set (`SIOCDEVPRIVATE+1`) still reach `rtw_ioctl()` and its
+  `CAP_NET_ADMIN` check. `is_rtw_ndev()` recognises the driver's netdevs
+  by `ndo_start_xmit == rtw_xmit_entry` instead, which is set in exactly
+  the same two ops tables, so its answer is unchanged on every kernel.
+  The legacy wext commands `RTL_IOCTL_WPA_SUPPLICANT` and
+  `RTL_IOCTL_HOSTAPD` have no path left on 7.4 whatever the driver does;
+  only Realtek's own wext-era wpa_supplicant/hostapd drivers used them,
+  and nl80211 userspace is unaffected.
+- **Kernel 7.4: the key callbacks take an `enum nl80211_key_type`.**
+  `add_key`, `get_key` and `del_key` traded `bool pairwise` for
+  `enum nl80211_key_type type`, to admit a new `NL80211_KEYTYPE_CIGTK`.
+  Probed per member like the rest; the shims hand the implementations
+  `type == NL80211_KEYTYPE_PAIRWISE` — exactly what nl80211 passed before
+  7.4, after refusing every other type itself — and refuse CIGTK, which
+  7.4's nl80211 now lets through, with `-EOPNOTSUPP` rather than install
+  it as a group key.
+
+Verified with clean builds against kernel.org `7.4.0` (`defconfig` plus
+`modules_prepare`, as CI does it) and Kali's `7.3.7+kali.3`,
+`7.2.15+kali` and `7.1.5+kali` headers.
+
+### Changed
+- **`dkms-install.sh` blacklists the in-kernel `rtw89_8852au`.** From
+  Linux 7.3 the kernel ships `rtw89_8852au` for the same USB IDs as this
+  driver, the TX20U Plus's `2357:013f` among them. udev loads every
+  module whose alias matches a new device, so both came up on plug-in
+  and whichever bound first kept the adapter. The script now writes
+  `/etc/modprobe.d/blacklist-rtw89_8852au.conf`, and unloads
+  `rtw89_8852au` if it already holds an adapter so the final `modprobe`
+  can bind this driver; `dkms-remove.sh` deletes the file again, but only
+  while it still carries the install script's header. CI checks both
+  directions.
+
 ## [1.18.1] — 2026-11-12
 
 Security release on top of `1.18.0`: three vulnerabilities, all shipped
