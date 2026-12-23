@@ -286,6 +286,11 @@ jobs:
       - name: DKMS status
         run: dkms status | grep rtl8852au
 
+      - name: In-kernel rtw89_8852au is blacklisted
+        # From Linux 7.3 the in-kernel rtw89_8852au claims the same USB IDs;
+        # without this file the two drivers race for the adapter on plug-in.
+        run: grep -qx 'blacklist rtw89_8852au' /etc/modprobe.d/blacklist-rtw89_8852au.conf
+
       - name: Remove via DKMS
         run: sudo ./dkms-remove.sh
 
@@ -298,6 +303,10 @@ jobs:
         run: |
           if dkms status | grep -q rtl8852au; then
             echo "::error::DKMS entry still present after remove"
+            exit 1
+          fi
+          if [ -e /etc/modprobe.d/blacklist-rtw89_8852au.conf ]; then
+            echo "::error::rtw89_8852au blacklist still present after remove"
             exit 1
           fi
 

@@ -6,7 +6,9 @@
 #   1. Copies the source tree to /usr/src/<name>-<version>, owned by root
 #      and writable by root alone
 #   2. Registers, builds, and installs the module via DKMS
-#   3. Loads the module with modprobe
+#   3. Blacklists the in-kernel rtw89_8852au, which claims the same devices
+#      from Linux 7.3 on
+#   4. Loads the module with modprobe
 #
 # Re-running is safe: an existing DKMS entry for the same name+version is
 # removed first so the install picks up the current source tree.
@@ -39,6 +41,7 @@ if [[ -z "$PKG_NAME" || -z "$PKG_VER" ]]; then
 fi
 
 SRC_DIR="/usr/src/${PKG_NAME}-${PKG_VER}"
+RTW89_BLACKLIST="/etc/modprobe.d/blacklist-rtw89_8852au.conf"
 
 # Every version of $1 that DKMS currently knows about, one per line.
 #
@@ -139,6 +142,30 @@ dkms build -m "${PKG_NAME}" -v "${PKG_VER}"
 
 echo "==> dkms install"
 dkms install -m "${PKG_NAME}" -v "${PKG_VER}"
+
+# From Linux 7.3 the in-kernel rtw89_8852au driver claims the same USB IDs as
+# this one. udev loads every module whose alias matches a new device, so on
+# plug-in both come up and whichever binds first keeps the adapter. The
+# blacklist only stops that alias-driven load: `modprobe rtw89_8852au` by name
+# still works, for anyone who wants to compare. Harmless on older kernels,
+# which have no such module. dkms-remove.sh deletes the file again.
+echo "==> Blacklisting the in-kernel rtw89_8852au (${RTW89_BLACKLIST})"
+cat > "${RTW89_BLACKLIST}" <<'EOF'
+# Written by rtl8852au-build's dkms-install.sh; dkms-remove.sh deletes it.
+# From Linux 7.3 the in-kernel rtw89_8852au claims the same USB IDs as the
+# out-of-tree 8852au driver; without this line, which of the two gets the
+# adapter depends on load order. Delete this file to use rtw89 instead.
+blacklist rtw89_8852au
+EOF
+chmod 0644 "${RTW89_BLACKLIST}"
+
+# The in-kernel driver may already hold the adapter - plugged in before this
+# blacklist existed - and an adapter that is bound stays bound. Release it so
+# the modprobe below can bind 8852au.
+if [[ -d /sys/module/rtw89_8852au ]]; then
+    echo "==> Unloading the in-kernel rtw89_8852au"
+    modprobe -r rtw89_8852au || echo "warning: could not unload rtw89_8852au — unplug/replug the adapter"
+fi
 
 echo "==> depmod"
 depmod -a
